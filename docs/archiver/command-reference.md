@@ -43,7 +43,8 @@ wab-archiver archive [--wa-root PATH | --ios-backup PATH]
                      -o PATH [-l PATH] [--timezone TZ] [--config PATH]
                      [--dry-run] [--limit N] [--since DATE]
                      [--link-duplicates] [-P] [--exif-timestamps]
-                     [--ping-url URL] [--ping-format FORMAT] [-v]
+                     [--ping-url URL] [--ping-format FORMAT]
+                     [--prune-missing] [--prune-max-ratio RATIO] [-v]
 ```
 
 ### Options & Arguments
@@ -74,6 +75,8 @@ wab-archiver archive [--wa-root PATH | --ios-backup PATH]
 | `--exif-timestamps` | Flag | No | Inject WhatsApp message timestamps directly into media headers (EXIF `DateTimeOriginal` for JPEG, QuickTime `creation_time` for MP4/MOV) for chronological cloud gallery indexing. |
 | `--ping-url URL` | URL | No | When the run ends, send an HTTP GET to this push URL to report success or failure (supports [Uptime Kuma](https://github.com/louislam/uptime-kuma) and [Healthchecks.io](https://healthchecks.io/)). Only the status is sent, never archive data. Skipped on `--dry-run`; a failed ping is logged and does not change the exit code. |
 | `--ping-format FORMAT` | String | No | Set payload format for `--ping-url`: `uptime-kuma` (for [Uptime Kuma](https://uptimekuma.co/)) or `healthchecks` (for [Healthchecks.io](https://healthchecks.io/)); both support success and failure reporting. |
+| `--prune-missing` | Flag | No | After the run, delete archived media whose source file is no longer in any `--wa-root`, so the archive mirrors the phone. Never writes to the source folders. See [Prune Missing Media](recipes.md#7-mirror-phone-deletions---prune-missing). |
+| `--prune-max-ratio RATIO` | Float | No | Safety limit for `--prune-missing`: if more than this share of archived sources is missing, nothing is deleted and the run exits with code `2` (default `0.10`). |
 
 ---
 
