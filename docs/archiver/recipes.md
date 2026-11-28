@@ -223,6 +223,22 @@ Or set `ping_url = "..."` in `config.toml`.
 - **Never breaks the run**: if the endpoint is unreachable, a warning is logged and the archiver's exit code is unchanged.
 - **Pair with a heartbeat interval**: configure the monitor to expect a ping slightly more often than your schedule, so a run that never starts is also reported.
 
+### 7. Mirror Phone Deletions (`--prune-missing`)
+
+By default the archive only grows: media deleted from the phone stays in `Contacts/` and `Groups/` forever. With `--prune-missing` the archiver, after a successful run, deletes the archive copies whose original file (`Media/...`) no longer exists in any `--wa-root`, so the archive mirrors the phone:
+
+```bash
+wab-archiver archive \
+  --config config.toml \
+  --prune-missing
+```
+
+> 💡 Only archive copies under `Contacts/` and `Groups/` inside `--output` are ever deleted; the `--wa-root` folders are read only. Folders left empty are removed, the database rows of pruned files are dropped (a file that reappears on the phone is archived again) and each deleted copy is logged as `PRUNED:` in `wab-archiver.log`. Contact cards (`.vcf`) are generated from the database and are never pruned. Use `--dry-run` to see what would be removed.
+>
+> ⚠️ **Safety stops.** Nothing is deleted, and the run exits with code `2`, if a `--wa-root` has no `Media` folder (unmounted or empty source), if `--output` and a `--wa-root` overlap, or if more than `--prune-max-ratio` (default 10%) of the archived sources are missing at once: a half-synced or freshly reset phone looks exactly like "everything was deleted". Raise the ratio only for a run where the deletion is intended.
+>
+> `--prune-missing` and `--preserve-deleted` answer different needs: the first removes media files, the second keeps deleted *messages* in `preserved_messages.db`. They can be combined. Not available with `--ios-backup`.
+
 ---
 
 ## Restore Mode

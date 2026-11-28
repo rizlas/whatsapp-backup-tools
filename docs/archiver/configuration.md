@@ -41,6 +41,8 @@ output     = "/path/to/archive"         # Destination folder for the archive (re
 # link_duplicates  = true               # Hardlink duplicate media across chats instead of copying bytes to save disk space
 # exif_timestamps  = true               # Write WhatsApp message timestamps to media EXIF/metadata headers
 # since            = ""                 # Only archive media from messages on or after this date (YYYY-MM-DD)
+# prune_missing    = false              # Delete archived media whose source file is gone from every wa_root
+# prune_max_ratio  = 0.10               # Abort the prune if more than this share of sources is missing
 
 # --- Source: Android (Local Files & Folders) ---
 # msgstore = "msgstore.db"              # Path to msgstore.db or msgstore.db.crypt15
