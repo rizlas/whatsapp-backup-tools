@@ -81,6 +81,15 @@ exif_timestamps = true
 # Default: false (off to avoid cluttering the archive).
 # archive_orphans = false
 
+# Mirror phone deletions: after the run, delete archived media whose source file
+# is gone from every wa_root. The source folders are never touched.
+# Default: false (the archive only grows).
+# prune_missing = false
+
+# Safety limit for prune_missing: delete nothing if more than this share of the
+# archived sources is missing at once (half-synced or freshly reset phone).
+# prune_max_ratio = 0.10
+
 # Only archive media files from messages on or after this date.
 # Messages themselves are still imported into the database.
 # Format: quoted "YYYY-MM-DD" (for example, "2024-01-01").

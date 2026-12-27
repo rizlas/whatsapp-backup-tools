@@ -40,6 +40,7 @@ from . import (
     orphan_archiver,
     ping,
     preservation,
+    prune,
 )
 from .progress import ProgressReporter
 
@@ -1926,6 +1927,8 @@ _VALID_CONFIG_KEYS = {
     "archive_orphans",
     "ping_url",
     "ping_format",
+    "prune_missing",
+    "prune_max_ratio",
 }
 
 _CONFIG_HEADER = """\
@@ -2016,6 +2019,18 @@ _CONFIG_FEATURES_ARCHIVE_ORPHANS = """\
 # an _Orphaned/ folder in the archive.
 # Default: false (off to avoid cluttering the archive).
 # archive_orphans = false
+"""
+
+_CONFIG_FEATURES_PRUNE = """\
+
+# Mirror phone deletions: after the run, delete archived media whose source file
+# is gone from every wa_root. The source folders are never touched.
+# Default: false (the archive only grows).
+# prune_missing = false
+
+# Safety limit for prune_missing: delete nothing if more than this share of the
+# archived sources is missing at once (half-synced or freshly reset phone).
+# prune_max_ratio = 0.10
 """
 
 _CONFIG_FEATURES_SINCE = """\
@@ -2136,7 +2151,10 @@ def _build_example_config(platform: str | None) -> str:
         sections = [
             _CONFIG_HEADER.format(title_suffix=" (Android)"),
             _CONFIG_GENERAL,
-            _CONFIG_FEATURES_BASE + _CONFIG_FEATURES_ARCHIVE_ORPHANS + _CONFIG_FEATURES_SINCE,
+            _CONFIG_FEATURES_BASE
+            + _CONFIG_FEATURES_ARCHIVE_ORPHANS
+            + _CONFIG_FEATURES_PRUNE
+            + _CONFIG_FEATURES_SINCE,
             _CONFIG_SOURCE_ANDROID_LOCAL,
             _CONFIG_SOURCE_ANDROID_ADB,
             _CONFIG_ADVANCED,
@@ -2153,7 +2171,10 @@ def _build_example_config(platform: str | None) -> str:
         sections = [
             _CONFIG_HEADER.format(title_suffix=""),
             _CONFIG_GENERAL,
-            _CONFIG_FEATURES_BASE + _CONFIG_FEATURES_ARCHIVE_ORPHANS + _CONFIG_FEATURES_SINCE,
+            _CONFIG_FEATURES_BASE
+            + _CONFIG_FEATURES_ARCHIVE_ORPHANS
+            + _CONFIG_FEATURES_PRUNE
+            + _CONFIG_FEATURES_SINCE,
             _CONFIG_SOURCE_ANDROID_LOCAL,
             _CONFIG_SOURCE_ANDROID_ADB,
             _CONFIG_SOURCE_IOS,
@@ -2524,6 +2545,23 @@ def parse_args() -> argparse.Namespace:
         help="Push endpoint format for --ping-url: 'uptime-kuma' (default) or 'healthchecks' (Healthchecks.io).",
     )
     archive_p.add_argument(
+        "--prune-missing",
+        action="store_true",
+        dest="prune_missing",
+        default=False,
+        help="After the run, delete archived media whose source file is no longer in any "
+        "--wa-root, so the archive mirrors the phone. Never touches the source folders.",
+    )
+    archive_p.add_argument(
+        "--prune-max-ratio",
+        type=float,
+        dest="prune_max_ratio",
+        default=prune.DEFAULT_MAX_RATIO,
+        metavar="RATIO",
+        help="Safety limit for --prune-missing: abort (delete nothing) if more than this "
+        "share of archived sources is missing (default: %(default)s).",
+    )
+    archive_p.add_argument(
         "-v",
         "--debug",
         "--verbose",
@@ -2737,6 +2775,14 @@ def parse_args() -> argparse.Namespace:
             archive_p.error("--wa-root and --pull-media are mutually exclusive.")
         if not args.wa_roots and not args.pull_media:
             archive_p.error("either --wa-root or --pull-media (with --staging) is required")
+
+    if getattr(args, "prune_missing", False):
+        if args.ios_backup:
+            archive_p.error(
+                "--prune-missing requires --wa-root and cannot be used with --ios-backup"
+            )
+        if not 0 <= args.prune_max_ratio <= 1:
+            archive_p.error("--prune-max-ratio must be between 0 and 1")
 
     return args
 
@@ -3645,6 +3691,7 @@ def check_dependencies(args: argparse.Namespace, logger: logging.Logger):
 def run_forward_mode(args: argparse.Namespace, logger: logging.Logger):
     """Execute a full forward archival run."""
     check_dependencies(args, logger)
+    prune_stats = None
 
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -4062,6 +4109,16 @@ def run_forward_mode(args: argparse.Namespace, logger: logging.Logger):
                             orphan_report_path, orphan_result.report_rows, logger
                         )
 
+            if getattr(args, "prune_missing", False):
+                prune_stats = prune.prune_missing(
+                    archive_conn,
+                    args.output,
+                    getattr(args, "wa_roots", None) or [],
+                    logger,
+                    dry_run=args.dry_run,
+                    max_ratio=args.prune_max_ratio,
+                )
+
         finally:
             archive_conn.close()
 
@@ -4115,6 +4172,15 @@ def run_forward_mode(args: argparse.Namespace, logger: logging.Logger):
 
     logger.info("")
     logger.info(f"  {'Missing source files':<20}: {stats['missing']}")
+    if prune_stats is not None:
+        if prune_stats.aborted:
+            logger.info(f"  {'Pruned':<20}: aborted by a safety check, nothing deleted")
+        else:
+            prune_label = "Would prune" if args.dry_run else "Pruned"
+            logger.info(
+                f"  {prune_label:<20}: {prune_stats.deleted} archive cop(ies) of "
+                f"{prune_stats.missing} source file(s) gone from wa_root"
+            )
 
     if dup_summary[1] > 0:
         logger.info(
@@ -4162,6 +4228,10 @@ def run_forward_mode(args: argparse.Namespace, logger: logging.Logger):
             and os.path.isfile(orphan_report_path)
         ):
             logger.info(f"  {'Orphaned report':<20}: {orphan_report_path}")
+
+    # A blocked prune is a failure for schedulers (exit code 2), not a silent skip.
+    if prune_stats is not None and prune_stats.aborted:
+        raise SystemExit(2)
 
 
 def main():
